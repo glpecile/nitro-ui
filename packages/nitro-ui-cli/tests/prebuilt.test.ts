@@ -2,7 +2,9 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { packageDirectory } from '../src/packageDirectory'
 import { fileDigest, hermesManifest, installedPrebuiltVersion, prebuiltHermesAbis, prebuiltLockSchema, prebuiltVersion, resolvePrebuilt, type PrebuiltEntry, type PrebuiltLock, type PrebuiltSources, type PrebuiltUnit } from '../src/prebuilt'
+import { prepareAndroid } from '../src/prepareAndroid'
 import { run } from '../src/run'
 
 let directory: string
@@ -237,4 +239,28 @@ test('Android uses the prebuilt Hermes for the ABIs that have libhermesvm.so', a
   const library = join(arm, 'libhermesvm.so')
   await writeFile(library, '')
   expect(await prebuiltHermesAbis(unitDirectory)).toEqual(['arm64-v8a'])
+})
+
+test('Android links the prebuilt layout provider only with the prebuilt libraries, and only the SDK\'s default one', async () => {
+  const framework = resolve(import.meta.dir, '..')
+  const defaultProvider = packageDirectory('nitro-ui-layout-starlight', framework)
+  /** What `prepare` tells CMake for an app with this layout provider and these prebuilt units. */
+  async function configuration(name: string, layoutProvider: string, units: PrebuiltUnit[]): Promise<string> {
+    const root = join(directory, name)
+    const android = join(root, 'android')
+    const prebuilt = new Set(units)
+    await prepareAndroid(root, framework, [], layoutProvider, undefined, android, false, prebuilt)
+    const path = join(root, '.nitro/android/config.cmake')
+    return readFile(path, 'utf8')
+  }
+  const linked = await configuration('provider-linked', defaultProvider, ['libraries-android'])
+  expect(linked).not.toContain('set(NITRO_UI_PREBUILT_LIBRARIES "")')
+  expect(linked).toContain('set(NITRO_UI_PREBUILT_LAYOUT_PROVIDER ON)')
+  const compiled = await configuration('provider-compiled', defaultProvider, [])
+  expect(compiled).toContain('set(NITRO_UI_PREBUILT_LIBRARIES "")')
+  expect(compiled).toContain('set(NITRO_UI_PREBUILT_LAYOUT_PROVIDER OFF)')
+  const ownProvider = join(directory, 'own-provider')
+  const own = await configuration('provider-own', ownProvider, ['libraries-android'])
+  expect(own).not.toContain('set(NITRO_UI_PREBUILT_LIBRARIES "")')
+  expect(own).toContain('set(NITRO_UI_PREBUILT_LAYOUT_PROVIDER OFF)')
 })

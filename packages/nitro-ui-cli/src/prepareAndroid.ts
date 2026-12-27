@@ -108,14 +108,15 @@ export async function prepareAndroid(root: string, frameworkDirectory: string, m
   }
   configuration.push(`set(NITRO_HERMES_PREBUILT_ABIS "${hermesAbis.join(';')}")`)
   let libraries = ''
+  let prebuiltProvider = 'OFF'
   if (prebuilt.has('libraries-android')) {
     const directory = prebuiltDirectory('libraries-android', frameworkDirectory)
     libraries = cmakeString(directory)
+    // The prebuilt layout provider is the SDK's default one. An app that names its own compiles that.
+    const defaultProvider = packageDirectory('nitro-ui-layout-starlight', frameworkDirectory)
+    if (layoutProvider === defaultProvider) prebuiltProvider = 'ON'
   }
   configuration.push(`set(NITRO_UI_PREBUILT_LIBRARIES "${libraries}")`)
-  // The prebuilt layout provider is the SDK's default one. An app that names its own compiles that.
-  const defaultProvider = packageDirectory('nitro-ui-layout-starlight', frameworkDirectory)
-  const prebuiltProvider = layoutProvider === defaultProvider ? 'ON' : 'OFF'
   configuration.push(`set(NITRO_UI_PREBUILT_LAYOUT_PROVIDER ${prebuiltProvider})`)
   const provider = cmakeString(layoutProvider)
   configuration.push(`set(NITRO_UI_LAYOUT_PROVIDER "${provider}")`)

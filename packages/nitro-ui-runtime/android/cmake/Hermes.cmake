@@ -1,8 +1,8 @@
 # `scripts/prebuildAndroid.ts` collects libhermesvm.so, libjsi.so and the generated headers of an ABI.
 # `nitro-ui prepare` lists the ABIs it has those for. The runtime links them, so the app build skips the Hermes sources.
+set(NITRO_HERMES_SOURCE "${NITRO_HERMES}/hermes")
 if(ANDROID_ABI IN_LIST NITRO_HERMES_PREBUILT_ABIS)
   set(NITRO_HERMES_PREBUILT "${NITRO_HERMES}/Prebuilt/android/${ANDROID_ABI}")
-  set(NITRO_HERMES_SOURCE "${NITRO_HERMES}/hermes")
   set(NITRO_HERMES_CONFIG "${NITRO_HERMES_PREBUILT}/include")
   add_library(jsi SHARED IMPORTED GLOBAL)
   set_target_properties(jsi PROPERTIES
@@ -33,7 +33,7 @@ else()
   set(NITRO_UI_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
   string(APPEND CMAKE_C_FLAGS_DEBUG " -O3 -DNDEBUG")
   string(APPEND CMAKE_CXX_FLAGS_DEBUG " -O3 -DNDEBUG")
-  add_subdirectory("${NITRO_HERMES}/hermes" hermes EXCLUDE_FROM_ALL)
+  add_subdirectory("${NITRO_HERMES_SOURCE}" hermes EXCLUDE_FROM_ALL)
   set(CMAKE_C_FLAGS_DEBUG "${NITRO_UI_C_FLAGS_DEBUG}")
   set(CMAKE_CXX_FLAGS_DEBUG "${NITRO_UI_CXX_FLAGS_DEBUG}")
 endif()

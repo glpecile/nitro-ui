@@ -1,7 +1,6 @@
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises'
-import { basename, dirname, join, resolve, sep } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { z } from 'zod'
 import { prebuiltDirectory, prebuiltVersion } from '../packages/nitro-ui-cli/src/prebuilt'
 import { prepare } from '../packages/nitro-ui-cli/src/prepare'
 import { run } from '../packages/nitro-ui-cli/src/run'
@@ -14,7 +13,6 @@ const hermesLibraries = ['libhermesvm.so', 'libjsi.so']
 const hermesHeaders = ['lib/config/libhermesvm-config.h', 'external/llvh/include/llvh/Config/config.h', 'external/llvh/include/llvh/Config/llvm-config.h']
 // Each Gradle build type, with the CMake build type that its native build runs.
 const variants = [{ gradle: 'Debug', cmake: 'Debug' }, { gradle: 'Release', cmake: 'RelWithDebInfo' }]
-const projectSchema = z.object({ modules: z.array(z.object({ androidLibrary: z.string() })) })
 
 /** The one match of `pattern`. The build starts from an empty directory, so it leaves one configuration behind. */
 async function only(pattern: string, directory: string): Promise<string> {
@@ -52,14 +50,6 @@ const wrapper = join(project, process.platform === 'win32' ? 'gradlew.bat' : 'gr
 const tasks = variants.map((variant) => `:runtime:externalNativeBuild${variant.gradle}`)
 await run([wrapper, '--no-daemon', ...tasks, `-PnitroUIAbis=${abis.join(',')}`], project)
 
-// The build directories of the libraries this SDK defines: the ones at the top, the layout engine and the
-// WebSocket transport. An app module can add directories of its own, and Hermes' archives are inside libhermesvm.so.
-const libraryDirectories = new Set(['.', 'layout', 'layout-provider', 'mbedtls', 'libwebsockets'])
-// App modules compile in every app, next to the SDK's libraries.
-const projectPath = join(configuration, 'packages.json')
-const projectContents: unknown = await Bun.file(projectPath).json()
-const { modules } = projectSchema.parse(projectContents)
-const appLibraries = new Set(modules.map((module) => `lib${module.androidLibrary}.a`))
 const hermes = prebuiltDirectory('hermes-android', cli)
 const libraries = prebuiltDirectory('libraries-android', cli)
 await rm(hermes, { recursive: true, force: true })
@@ -91,17 +81,23 @@ for (const abi of abis) {
     const directory = dirname(build)
     const output = join(libraries, abi, variant.cmake)
     await mkdir(output, { recursive: true })
-    const archives = new Bun.Glob('**/lib*.a')
-    for await (const archive of archives.scan({ cwd: directory })) {
-      const name = basename(archive)
-      const [first] = archive.split(sep)
-      const top = first === name ? '.' : first
-      if (top === undefined || libraryDirectories.has(top) === false || appLibraries.has(name)) continue
-      const target = join(output, name)
-      await cp(join(directory, archive), target)
+    // The build lists the static libraries the SDK defines, each as `<target>\t<archive>`. The app's modules and
+    // what they bring along are not among them. A library that this build type does not link has no archive.
+    const listPath = join(directory, 'nitro-ui-libraries.txt')
+    const list = await Bun.file(listPath).text()
+    let collected = 0
+    for (const line of list.split('\n')) {
+      const [name, archive] = line.split('\t')
+      if (name === undefined || archive === undefined) continue
+      const built = await Bun.file(archive).exists()
+      if (built === false) continue
+      const target = join(output, `lib${name}.a`)
+      await cp(archive, target)
       // The debug information names files that only exist on this machine, and is most of an archive's size.
       await run([strip, '--strip-debug', target], root)
+      collected += 1
     }
+    if (collected === 0) throw new Error(`The ${variant.cmake} build for ${abi} left none of the libraries in ${listPath}.`)
   }
 }
 await writeFile(join(hermes, 'version'), `${hermesVersion}\n`)
