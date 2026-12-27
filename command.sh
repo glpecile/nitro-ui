@@ -1,0 +1,1 @@
+mkdir -p "$EVIDENCE_DIR"; bun test review/hermesInputs.test.ts > "$EVIDENCE_DIR/test.log" 2>&1; status=$?; tail -30 "$EVIDENCE_DIR/test.log"; echo "EXIT $status"; exit $status
