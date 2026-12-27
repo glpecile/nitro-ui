@@ -1,0 +1,1 @@
+mkdir -p "$EVIDENCE_DIR"; git -C . status --porcelain packages/nitro-ui-runtime > "$EVIDENCE_DIR/status.txt" 2>&1; bun review/hermesInputs.ts 2>&1 | tail -30

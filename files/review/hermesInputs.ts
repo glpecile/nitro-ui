@@ -1,0 +1,33 @@
+import { existsSync } from 'node:fs'
+import { readFile, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+const root = resolve(import.meta.dir, '..')
+const cli = join(root, 'packages/nitro-ui-cli')
+const source = join(cli, 'src/prebuilt.ts')
+if (!existsSync(source)) { console.log('RESULT: src/prebuilt.ts absent at this revision'); process.exit(0) }
+const { prebuiltVersion } = await import(source)
+const cmakeLists = join(root, 'packages/nitro-ui-runtime/android/CMakeLists.txt')
+const hermesCmake = join(root, 'packages/nitro-ui-runtime/android/cmake/Hermes.cmake')
+const h0 = await prebuiltVersion('hermes-android', cli)
+const l0 = await prebuiltVersion('libraries-android', cli)
+console.log(`baseline hermes-android=${h0} libraries-android=${l0}`)
+const original = await readFile(cmakeLists, 'utf8')
+if (!original.includes('include(cmake/Hermes.cmake)')) { console.log('RESULT: include line missing'); process.exit(1) }
+const edited = original.replace('include(cmake/Hermes.cmake)', 'add_compile_options(-fno-plt)\ninclude(cmake/Hermes.cmake)')
+await writeFile(cmakeLists, edited)
+const h1 = await prebuiltVersion('hermes-android', cli)
+const l1 = await prebuiltVersion('libraries-android', cli)
+await writeFile(cmakeLists, original)
+console.log(`after CMakeLists.txt edit before the Hermes include: hermes-android=${h1} libraries-android=${l1}`)
+const hOriginal = await readFile(hermesCmake, 'utf8')
+await writeFile(hermesCmake, hOriginal + '# control edit\n')
+const h2 = await prebuiltVersion('hermes-android', cli)
+await writeFile(hermesCmake, hOriginal)
+console.log(`control, after Hermes.cmake edit: hermes-android=${h2}`)
+const h3 = await prebuiltVersion('hermes-android', cli)
+console.log(`restored hermes-android=${h3}`)
+console.log(`ASSERT baseline defined: ${h0 !== undefined}`)
+console.log(`ASSERT hermes-android unchanged by CMakeLists.txt edit: ${h0 === h1}`)
+console.log(`ASSERT libraries-android changed by CMakeLists.txt edit: ${l0 !== l1}`)
+console.log(`ASSERT control Hermes.cmake edit changes hermes-android: ${h0 !== h2}`)
+console.log(`ASSERT restore returns baseline: ${h0 === h3}`)
