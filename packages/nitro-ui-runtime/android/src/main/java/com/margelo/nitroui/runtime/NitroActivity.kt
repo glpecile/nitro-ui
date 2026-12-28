@@ -55,8 +55,10 @@ open class NitroActivity : AppCompatActivity() {
       val window = session.window
       if (window == null) start()
       else {
-        window.makeKeyAndVisible()
-        session.runtime?.setActive(true)
+        restoreWindow(
+          activateRuntime = { session.runtime?.setActive(true) },
+          showWindow = { window.makeKeyAndVisible() },
+        )
       }
     }
   }
@@ -152,4 +154,10 @@ open class NitroActivity : AppCompatActivity() {
         OTABootCoordinator.provider = value
       }
   }
+}
+
+internal inline fun restoreWindow(activateRuntime: () -> Unit, showWindow: () -> Unit) {
+  activateRuntime()
+  // Attaching a visible image can call its JS loader synchronously.
+  showWindow()
 }
