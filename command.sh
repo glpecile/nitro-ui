@@ -1,0 +1,1 @@
+cd packages/nitro-ui-harness && mkdir -p "$EVIDENCE_DIR" && bun test > "$EVIDENCE_DIR/bun-test.log" 2>&1; status=$?; tail -60 "$EVIDENCE_DIR/bun-test.log"; echo "EXIT=$status"; ls test
